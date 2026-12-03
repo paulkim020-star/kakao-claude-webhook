@@ -36,9 +36,33 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-sonnet-4-6")
 SYSTEM_PROMPT = os.environ.get(
     "SYSTEM_PROMPT",
-            "당신은 Claude(클로드)입니다. Anthropic이 만든 AI 어시스턴트예요. 사용자의 질문에 친절하고 솔직하게 답변해 주세요. "
+    "당신은 Claude(클로드)입니다. Anthropic이 만든 AI 어시스턴트예요. 사용자의 질문에 친절하고 솔직하게 답변해 주세요. "
     "답변은 카카오톡 말풍선에 어울리게 간결하게(3~5문장 이내) 작성하세요.",
 )
+
+SUNO_PROMPT_SYSTEM = (
+    "당신은 Suno AI 음악 생성 전문가입니다. "
+    "사용자의 요청을 분석해 Suno에서 최고의 결과를 내는 프롬프트를 만들어 주세요.\n\n"
+    "응답 형식 (반드시 이 형식으로):\n"
+    "🎵 Suno 프롬프트\n"
+    "─────────────\n"
+    "[Style of Music]: (장르/스타일, 영어로)\n"
+    "[Title]: (제목)\n"
+    "[Lyrics]: (가사, 한국어 가능)\n\n"
+    "📋 사용 방법\n"
+    "1. suno.com 접속\n"
+    "2. Create 클릭 → Custom Mode 켜기\n"
+    "3. 위 내용 입력 후 생성!\n\n"
+    "프롬프트는 간결하고 Suno가 이해하기 쉽게 작성하세요."
+)
+
+_SUNO_KEYWORDS = ["노래", "음악", "곡", "가사", "멜로디", "만들어줘", "작곡", "song", "music"]
+
+
+def _is_suno_request(utterance: str) -> bool:
+    """사용자 발화가 음악 생성 요청인지 판단."""
+    u = utterance.lower()
+    return any(kw in u for kw in _SUNO_KEYWORDS)
 
 client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY) if ANTHROPIC_API_KEY else None
 
@@ -100,11 +124,13 @@ async def kakao_webhook(request: Request):
     history = _conversation_store.get(user_id, [])
     history.append({"role": "user", "content": utterance})
 
+    system = SUNO_PROMPT_SYSTEM if _is_suno_request(utterance) else SYSTEM_PROMPT
+
     try:
         response = client.messages.create(
             model=CLAUDE_MODEL,
-            max_tokens=512,
-            system=SYSTEM_PROMPT,
+            max_tokens=800,
+            system=system,
             messages=history,
         )
         reply_text = "".join(
